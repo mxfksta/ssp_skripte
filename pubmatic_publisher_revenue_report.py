@@ -1,11 +1,18 @@
 import os
 import sys
+from pathlib import Path
+
 import requests
 import pandas as pd
 
+from env_utils import load_env_file
+
 # ─────────────────────────────────────────────
-# 1. CREDENTIALS (aus Umgebungsvariablen, nicht im Code hardcoden!)
+# 1. CREDENTIALS (aus Umgebungsvariablen bzw. ssp_skripte/.env, nicht im Code hardcoden!)
 # ─────────────────────────────────────────────
+SCRIPT_DIR = Path(__file__).resolve().parent
+load_env_file(SCRIPT_DIR / ".env")
+
 PM_USER     = os.environ["PM_USER"]       # PubMatic-Login-E-Mail
 PM_PASSWORD = os.environ["PM_PASSWORD"]   # PubMatic-Passwort
 PM_PUB_ID   = os.environ["PM_PUB_ID"]     # numerische Publisher-ID
