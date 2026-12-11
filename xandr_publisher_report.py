@@ -250,12 +250,18 @@ def transform(df, publisher_id, publisher_name, expect_unique=True):
     for col in ["imps_sold"] + REVENUE_COLUMNS + [c for c in API_RPM_COLUMNS if c in df.columns]:
         df[col] = pd.to_numeric(df[col], errors="coerce").fillna(0)
 
-    # publisher_analytics sollte eindeutig sein. Falls nicht: warnen und aggregieren.
-    dup_count = int(df.duplicated(subset=FINAL_DIMENSIONS).sum())
+    # publisher_analytics liefert je Placement zusaetzlich reine Nullzeilen (imps/Revenue/RPM = 0,
+    # vermutlich interne Aufteilung z. B. nach Imp-Typ). Die stoeren die Summen nicht und werden
+    # beim Duplikat-Check ignoriert. Echte Duplikate = mehrere Zeilen MIT Werten je Kombination.
+    value_cols = ["imps_sold"] + REVENUE_COLUMNS
+    has_values = df[value_cols].ne(0).any(axis=1)
+    zero_dups = int(df.duplicated(subset=FINAL_DIMENSIONS).sum()) - int(df[has_values].duplicated(subset=FINAL_DIMENSIONS).sum())
+    dup_count = int(df[has_values].duplicated(subset=FINAL_DIMENSIONS).sum())
+    if zero_dups:
+        print(f"  {zero_dups} zusaetzliche Nullzeilen (unkritisch)")
     if dup_count and expect_unique:
-        print(f"  WARNUNG: {dup_count} doppelte Dimensions-Kombinationen -> wird aggregiert.")
-        # Diagnose: Beispiel-Zeilen zeigen, in welchen Spalten sich die Duplikate unterscheiden
-        example = df[df.duplicated(subset=FINAL_DIMENSIONS, keep=False)].sort_values(FINAL_DIMENSIONS).head(6)
+        print(f"  WARNUNG: {dup_count} doppelte Dimensions-Kombinationen mit Werten -> wird aggregiert.")
+        example = df[has_values & df.duplicated(subset=FINAL_DIMENSIONS, keep=False)].sort_values(FINAL_DIMENSIONS).head(6)
         print("  Beispiele:\n" + example.to_string(index=False))
         OUTPUT_DIR.mkdir(exist_ok=True)
         raw_path = OUTPUT_DIR / f"xandr_raw_{publisher_name}.csv"
@@ -276,9 +282,11 @@ def transform(df, publisher_id, publisher_name, expect_unique=True):
     agg["publisher_rpm_pub_curr"] = (agg["publisher_revenue_pub_curr"] / imps * 1000).fillna(0).round(4)
     agg["publisher_rpm"] = (agg["publisher_revenue"] / imps * 1000).fillna(0).round(4)
 
-    # Validierung: berechnete RPM vs. API-RPM (nur ohne Duplikate sinnvoll)
+    # Validierung: berechnete RPM vs. API-RPM (nur Zeilen mit Werten, nur ohne echte Duplikate;
+    # die API rundet RPMs auf 3 Nachkommastellen -> Abweichung bis ~0,0005 ist normal)
     if not dup_count and all(c in df.columns for c in API_RPM_COLUMNS):
-        check = agg.merge(df[FINAL_DIMENSIONS + API_RPM_COLUMNS], on=FINAL_DIMENSIONS, suffixes=("", "_api"))
+        api = df.loc[has_values, FINAL_DIMENSIONS + API_RPM_COLUMNS]
+        check = agg.merge(api, on=FINAL_DIMENSIONS, suffixes=("", "_api"))
         for c in API_RPM_COLUMNS:
             diff = (check[c] - check[f"{c}_api"]).abs().max()
             print(f"  max. Abweichung {c} berechnet vs. API: {diff:.4f}")
