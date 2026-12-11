@@ -77,9 +77,9 @@ def main(day=None, site_id=None):
     pd.set_option("display.width", 250)
     pd.set_option("display.max_columns", 30)
     print("\nJe site_id (Revenue ohne _pub_curr = USD):")
-    print(result.head(15).T.to_string())
+    print(result.head(15).set_index("site_id").T.round(2).to_string())
     print("\nSumme aller Sites:")
-    print(result.drop(columns=["site_id"]).sum().to_string())
+    print(result.drop(columns=["site_id"]).sum().round(2).to_string())
 
     base.OUTPUT_DIR.mkdir(exist_ok=True)
     path = base.OUTPUT_DIR / f"xandr_compare_ui_{day}.csv"
