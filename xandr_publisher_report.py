@@ -173,7 +173,7 @@ def order_report(session, report_type, publisher_id, report_columns, start, end_
         report["timezone"] = REPORT_TIMEZONE
     response = session.post(
         f"{BASE_URL}/report",
-        params={"publisher_id": publisher_id},
+        params={"publisher_id": publisher_id} if publisher_id else None,  # None = ganzes Netzwerk
         json={"report": report},
         timeout=120,
     )
@@ -254,6 +254,13 @@ def transform(df, publisher_id, publisher_name, expect_unique=True):
     dup_count = int(df.duplicated(subset=FINAL_DIMENSIONS).sum())
     if dup_count and expect_unique:
         print(f"  WARNUNG: {dup_count} doppelte Dimensions-Kombinationen -> wird aggregiert.")
+        # Diagnose: Beispiel-Zeilen zeigen, in welchen Spalten sich die Duplikate unterscheiden
+        example = df[df.duplicated(subset=FINAL_DIMENSIONS, keep=False)].sort_values(FINAL_DIMENSIONS).head(6)
+        print("  Beispiele:\n" + example.to_string(index=False))
+        OUTPUT_DIR.mkdir(exist_ok=True)
+        raw_path = OUTPUT_DIR / f"xandr_raw_{publisher_name}.csv"
+        df.to_csv(raw_path, index=False)
+        print(f"  Rohdaten gespeichert: {raw_path}")
 
     agg = (
         df.groupby(FINAL_DIMENSIONS, dropna=False)
