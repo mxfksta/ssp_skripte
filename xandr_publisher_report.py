@@ -30,11 +30,11 @@ Wichtig:
 
 Aufruf:
     py xandr_publisher_report.py                          # gestern (Europe/Berlin)
-    py xandr_publisher_report.py 2026-12-10               # ein Tag
-    py xandr_publisher_report.py 2026-12-10 2026-12-12    # 10.-12.12. (Ende inklusiv)
+    py xandr_publisher_report.py 2026-12-11               # ein Tag
+    py xandr_publisher_report.py 2026-12-11 2026-12-13    # 11.-13.12. (Ende inklusiv)
 
 Im Notebook die Session wiederverwenden (Auth-Limit):
-    df = main("2026-12-10");  df = main("2026-12-11", session=SESSION)
+    df = main("2026-12-11");  df = main("2026-12-12", session=SESSION)
 """
 
 import os

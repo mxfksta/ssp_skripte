@@ -10,10 +10,10 @@ Der Zeitraum wird an BUYER_FILTER_END (erster Tag OHNE Filter, inklusiv) geteilt
   Tage >= BUYER_FILTER_END -> publisher_analytics (kein Buyer-Filter)
 Beide Pfade liefern exakt dasselbe Output-Schema.
 
-Stichtag ueberschreibbar per Umgebung / .env: XANDR_BUYER_FILTER_END=2026-12-11
+Stichtag ueberschreibbar per Umgebung / .env: XANDR_BUYER_FILTER_END=2026-12-12
 
 Aufruf (Ende inklusiv):
-    py xandr_publisher_report_combined.py 2026-12-07 2026-12-10
+    py xandr_publisher_report_combined.py 2026-12-08 2026-12-11   # 3 Tage davor + Stichtag
 """
 
 import os
@@ -26,8 +26,8 @@ import xandr_publisher_report as base
 REPORT_TYPE_FILTERED = "network_publisher_analytics"   # vor dem Stichtag
 REPORT_TYPE_SIMPLE = base.REPORT_TYPE                    # ab dem Stichtag
 
-# TODO: exakten Stichtag bestaetigen (2026-12-10 oder 2026-12-11), siehe Briefing.
-BUYER_FILTER_END = os.environ.get("XANDR_BUYER_FILTER_END", "2026-12-10")
+# Erster Tag OHNE Buyer-Filter (inklusiv), bestaetigt: 11.12.2026.
+BUYER_FILTER_END = os.environ.get("XANDR_BUYER_FILTER_END", "2026-12-11")
 EXCLUDED_BUYER_IDS = {9645, 12158, 11999}
 
 
