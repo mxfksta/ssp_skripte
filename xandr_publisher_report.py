@@ -22,6 +22,7 @@ Wichtig:
   Skripten im Repo) das letzte Datum INKLUSIV angegeben, das Skript rechnet +1 Tag.
 - publisher_currency wird NICHT als Column angefordert (Concat-Problem "EURUSDEURUSD..."),
   sondern aus PUBLISHER_CURRENCY_LOOKUP / Default EUR gesetzt. reporting_currency = USD.
+- imps_total (= "Imps" in der UI) ist als letzte Spalte angehaengt; RPMs basieren auf imps_sold.
 - Schema: publisher_rpm_pub_curr = EUR, publisher_rpm = USD
   (im alten Skript war publisher_rpm EUR-basiert -> Downstream pruefen!).
 - Credentials: XANDR_USER / XANDR_PASSWORD aus Umgebung bzw. ssp_skripte/.env.
@@ -72,6 +73,7 @@ DEFAULT_PUBLISHER_CURRENCY = "EUR"
 REPORTING_CURRENCY = "USD"              # Waehrung von `publisher_revenue` (Account-Waehrung)
 
 FINAL_DIMENSIONS = ["day", "site_id", "site_name", "placement_id", "placement_name"]
+IMPS_COLUMNS = ["imps_sold", "imps_total"]   # imps_sold = Basis der RPMs, imps_total = UI-"Imps"
 REVENUE_COLUMNS = ["publisher_revenue_pub_curr", "publisher_revenue"]  # kein gegenseitiger Fallback
 API_RPM_COLUMNS = ["publisher_rpm_pub_curr", "publisher_rpm"]          # nur zur Validierung
 UNIQUE_KEY = ["day", "publisherId", "site_id", "placement_id"]
@@ -81,6 +83,7 @@ FINAL_COLUMNS = [
     "placement_id", "placement_name", "publisher_currency", "reporting_currency",
     "imps_sold", "publisher_revenue_pub_curr", "publisher_revenue",
     "publisher_rpm_pub_curr", "publisher_rpm",
+    "imps_total",   # wie "Imps" in der UI (Network Analytics); am Ende angehaengt, Spalten davor unveraendert
 ]
 
 POLL_MAX_ATTEMPTS = 60   # x POLL_INTERVAL = max. 10 min (Backfills ueber Wochen brauchen laenger)
@@ -223,7 +226,7 @@ def fetch_report(session, report_type, publisher_id, publisher_name, report_colu
 
 def build_report_columns(available, extra_dimensions=(), with_api_rpm=True):
     """Columns fuer den Request; bricht ab, wenn der Report-Typ eine Pflicht-Column nicht kennt."""
-    columns = FINAL_DIMENSIONS + list(extra_dimensions) + ["imps_sold"] + REVENUE_COLUMNS
+    columns = FINAL_DIMENSIONS + list(extra_dimensions) + IMPS_COLUMNS + REVENUE_COLUMNS
     missing = sorted(set(columns) - available)
     if missing:
         raise RuntimeError(f"Report-Typ unterstuetzt diese Columns nicht: {missing}")
@@ -242,18 +245,18 @@ def transform(df, publisher_id, publisher_name, expect_unique=True):
         print(f"  Keine Daten fuer {publisher_name}; wird uebersprungen.")
         return pd.DataFrame(columns=FINAL_COLUMNS)
 
-    missing = sorted(set(FINAL_DIMENSIONS + ["imps_sold"] + REVENUE_COLUMNS) - set(df.columns))
+    missing = sorted(set(FINAL_DIMENSIONS + IMPS_COLUMNS + REVENUE_COLUMNS) - set(df.columns))
     if missing:
         raise RuntimeError(f"{publisher_name}: fehlende Spalten {missing}. Vorhanden: {list(df.columns)}")
 
     df = df.copy()
-    for col in ["imps_sold"] + REVENUE_COLUMNS + [c for c in API_RPM_COLUMNS if c in df.columns]:
+    for col in IMPS_COLUMNS + REVENUE_COLUMNS + [c for c in API_RPM_COLUMNS if c in df.columns]:
         df[col] = pd.to_numeric(df[col], errors="coerce").fillna(0)
 
     # publisher_analytics liefert je Placement zusaetzlich reine Nullzeilen (imps/Revenue/RPM = 0,
     # vermutlich interne Aufteilung z. B. nach Imp-Typ). Die stoeren die Summen nicht und werden
     # beim Duplikat-Check ignoriert. Echte Duplikate = mehrere Zeilen MIT Werten je Kombination.
-    value_cols = ["imps_sold"] + REVENUE_COLUMNS
+    value_cols = ["imps_sold"] + REVENUE_COLUMNS   # imps_total bewusst nicht: Nullzeilen koennen unverkaufte Imps tragen
     has_values = df[value_cols].ne(0).any(axis=1)
     zero_dups = int(df.duplicated(subset=FINAL_DIMENSIONS).sum()) - int(df[has_values].duplicated(subset=FINAL_DIMENSIONS).sum())
     dup_count = int(df[has_values].duplicated(subset=FINAL_DIMENSIONS).sum())
@@ -272,6 +275,7 @@ def transform(df, publisher_id, publisher_name, expect_unique=True):
         df.groupby(FINAL_DIMENSIONS, dropna=False)
         .agg(
             imps_sold=("imps_sold", "sum"),
+            imps_total=("imps_total", "sum"),
             publisher_revenue_pub_curr=("publisher_revenue_pub_curr", "sum"),
             publisher_revenue=("publisher_revenue", "sum"),
         )
@@ -298,7 +302,7 @@ def transform(df, publisher_id, publisher_name, expect_unique=True):
     agg["publisherName"] = publisher_name
 
     print(
-        f"  {len(agg)} Zeilen | imps {agg['imps_sold'].sum():,.0f} | "
+        f"  {len(agg)} Zeilen | imps_sold {agg['imps_sold'].sum():,.0f} | imps_total {agg['imps_total'].sum():,.0f} | "
         f"Revenue {agg['publisher_revenue_pub_curr'].sum():,.2f} {currency} / "
         f"{agg['publisher_revenue'].sum():,.2f} {REPORTING_CURRENCY}"
     )
@@ -325,7 +329,7 @@ def combine_and_check(frames):
 
     summary = (
         df.groupby(["publisherId", "publisherName"])
-        .agg(sites=("site_id", "nunique"), imps_sold=("imps_sold", "sum"),
+        .agg(sites=("site_id", "nunique"), imps_sold=("imps_sold", "sum"), imps_total=("imps_total", "sum"),
              revenue_pub_curr=("publisher_revenue_pub_curr", "sum"), revenue_usd=("publisher_revenue", "sum"))
         .reset_index()
     )
