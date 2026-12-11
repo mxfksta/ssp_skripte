@@ -1,4 +1,5 @@
 .env
+pubmatic_token.json
 .venv/
 __pycache__/
 output/
